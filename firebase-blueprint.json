@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "Concept": {
+      "title": "Concept",
+      "description": "A single idea or fact node positioned on the learner's neural atlas.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short concept title (1-80 chars)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise explanation of the concept (0-600 chars)."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Cluster or subject label (1-48 chars)."
+        },
+        "mentalAnchor": {
+          "type": "string",
+          "description": "Vivid memory cue or sensory hook for this node (0-280 chars)."
+        },
+        "posX": {
+          "type": "number",
+          "description": "Normalized X coordinate on the neural atlas canvas (0.0-1.0)."
+        },
+        "posY": {
+          "type": "number",
+          "description": "Normalized Y coordinate on the neural atlas canvas (0.0-1.0)."
+        },
+        "masteryLevel": {
+          "type": "integer",
+          "description": "Current mastery score from 0 to 5."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "summary",
+        "topic",
+        "mentalAnchor",
+        "posX",
+        "posY",
+        "masteryLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Connection": {
+      "title": "Connection",
+      "description": "A synaptic bridge linking two concepts with an explanation, memory hook, and active recall question.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "fromConceptId": {
+          "type": "string",
+          "description": "Source concept document ID."
+        },
+        "toConceptId": {
+          "type": "string",
+          "description": "Target concept document ID (must differ from fromConceptId)."
+        },
+        "relationLabel": {
+          "type": "string",
+          "description": "Short verb phrase describing the neural link (1-60 chars)."
+        },
+        "bridgeType": {
+          "type": "string",
+          "enum": [
+            "ANALOGY",
+            "CAUSE_EFFECT",
+            "CONTRAST",
+            "HIERARCHY",
+            "APPLICATION",
+            "HISTORICAL"
+          ],
+          "description": "Cognitive type of connection."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Why the two concepts connect in one mental model (1-1500 chars)."
+        },
+        "memoryHook": {
+          "type": "string",
+          "description": "Punchy brain anchor sentence linking both ideas (0-320 chars)."
+        },
+        "recallQuestion": {
+          "type": "string",
+          "description": "Active recall prompt testing the link rather than an isolated fact (0-400 chars)."
+        },
+        "strength": {
+          "type": "integer",
+          "description": "Pathway strength from 1 (fragile) to 5 (myelinated)."
+        },
+        "reviewCount": {
+          "type": "integer",
+          "description": "Number of times this pathway was actively recalled."
+        },
+        "aiGenerated": {
+          "type": "boolean",
+          "description": "Whether this bridge was synthesized with Gemini."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "lastReviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of the most recent recall review."
+        }
+      },
+      "required": [
+        "userId",
+        "fromConceptId",
+        "toConceptId",
+        "relationLabel",
+        "bridgeType",
+        "explanation",
+        "memoryHook",
+        "recallQuestion",
+        "strength",
+        "reviewCount",
+        "aiGenerated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoachMessage": {
+      "title": "CoachMessage",
+      "description": "A single turn in the learner's Gemini Pathway Coach conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["USER", "MODEL"],
+          "description": "Author role for the chat turn."
+        },
+        "content": {
+          "type": "string",
+          "description": "Message body (1-4000 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "sender", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/concepts/{conceptId}": {
+      "schema": { "$ref": "#/entities/Concept" },
+      "description": "User-owned concept nodes in the neural pathway atlas."
+    },
+    "/users/{userId}/connections/{connectionId}": {
+      "schema": { "$ref": "#/entities/Connection" },
+      "description": "User-owned synaptic pathways linking pairs of concepts."
+    },
+    "/users/{userId}/coachMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/CoachMessage" },
+      "description": "User-owned multi-turn conversation history with the Gemini Pathway Coach."
+    }
+  }
+}

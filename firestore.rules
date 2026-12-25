@@ -1,0 +1,186 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestampBound(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidBridgeType(t) {
+      return t in [
+        'ANALOGY',
+        'CAUSE_EFFECT',
+        'CONTRAST',
+        'HIERARCHY',
+        'APPLICATION',
+        'HISTORICAL'
+      ];
+    }
+
+    function isValidNumberInRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidConcept(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.summary is string && data.summary.size() <= 600 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 48 &&
+             data.mentalAnchor is string && data.mentalAnchor.size() <= 280 &&
+             isValidNumberInRange(data.posX, 0.0, 1.0) &&
+             isValidNumberInRange(data.posY, 0.0, 1.0) &&
+             data.masteryLevel is int && data.masteryLevel >= 0 && data.masteryLevel <= 5 &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidConnection(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidId(data.fromConceptId) &&
+             isValidId(data.toConceptId) &&
+             data.fromConceptId != data.toConceptId &&
+             data.relationLabel is string && data.relationLabel.size() >= 1 && data.relationLabel.size() <= 60 &&
+             isValidBridgeType(data.bridgeType) &&
+             data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 1500 &&
+             data.memoryHook is string && data.memoryHook.size() <= 320 &&
+             data.recallQuestion is string && data.recallQuestion.size() <= 400 &&
+             data.strength is int && data.strength >= 1 && data.strength <= 5 &&
+             data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000 &&
+             data.aiGenerated is bool &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt) &&
+             (!('lastReviewedAt' in data) || isValidTimestampBound(data.lastReviewedAt));
+    }
+
+    function isValidCoachMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.sender in ['USER', 'MODEL'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+             isValidTimestampBound(data.createdAt);
+    }
+
+    // --- User-Scoped Subcollections ---
+    match /users/{userId}/concepts/{conceptId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(conceptId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(conceptId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'summary', 'topic', 'mentalAnchor',
+                         'posX', 'posY', 'masteryLevel', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'summary', 'topic', 'mentalAnchor',
+                         'posX', 'posY', 'masteryLevel', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidConcept(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(conceptId) &&
+                       isValidConcept(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Edit concept content
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'summary', 'topic', 'mentalAnchor', 'masteryLevel', 'updatedAt'
+                         ]) ||
+                         // Action: Reposition node on Atlas canvas
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'posX', 'posY', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(conceptId);
+    }
+
+    match /users/{userId}/connections/{connectionId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(connectionId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(connectionId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'fromConceptId', 'toConceptId', 'relationLabel',
+                         'bridgeType', 'explanation', 'memoryHook', 'recallQuestion',
+                         'strength', 'reviewCount', 'aiGenerated', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'fromConceptId', 'toConceptId', 'relationLabel',
+                         'bridgeType', 'explanation', 'memoryHook', 'recallQuestion',
+                         'strength', 'reviewCount', 'aiGenerated', 'createdAt', 'updatedAt',
+                         'lastReviewedAt'
+                       ]) &&
+                       isValidConnection(incoming(), userId) &&
+                       existsAfter(/databases/$(database)/documents/users/$(userId)/concepts/$(incoming().fromConceptId)) &&
+                       existsAfter(/databases/$(database)/documents/users/$(userId)/concepts/$(incoming().toConceptId));
+
+      allow update: if isOwner(userId) &&
+                       isValidId(connectionId) &&
+                       isValidConnection(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().fromConceptId == existing().fromConceptId &&
+                       incoming().toConceptId == existing().toConceptId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Strengthen / review pathway
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'strength', 'reviewCount', 'lastReviewedAt', 'updatedAt'
+                         ]) ||
+                         // Action: Edit bridge explanation or hook
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'relationLabel', 'bridgeType', 'explanation', 'memoryHook',
+                           'recallQuestion', 'aiGenerated', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(connectionId);
+    }
+
+    match /users/{userId}/coachMessages/{messageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(messageId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll(['userId', 'sender', 'content', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'sender', 'content', 'createdAt']) &&
+                       isValidCoachMessage(incoming(), userId);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Synapse Study Atlas",
+  "description": "A neural pathway study companion powered by Gemini that connects ideas into living mental webs instead of isolated facts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
